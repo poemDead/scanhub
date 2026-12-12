@@ -476,8 +476,6 @@ function renderSync(){
   if (bk) $('#sync').innerHTML += line('原始数据备份', bk.ts ? Object.assign({}, bk, {running:false, due:null}) : {ts:null}, '<span style="margin-left:auto">每晚</span>');
   const ai = state.ai;
   if (ai && ai.on) $('#sync').innerHTML += `<div style="display:flex;gap:6px;align-items:center"><b>AI 整理</b> <span class="dot ${ai.pending?'warn pulse':'ok'}"></span> ${esc(ai.model)}${ai.pending?` · 排队 ${ai.pending} 份`:''} · 今天用了 ${Math.round(ai.neurons_today)}/10000 免费额度</div>`;
-  const b = state.button;
-  if (b) $('#sync').innerHTML += `<div style="display:flex;gap:6px;align-items:center"><b>面板按键</b> <span class="dot ${b.registered?'ok':'bad'}"></span> ${b.registered?'已登记（打印机上选 扫描 → 到文件 / 到图像 → scanhub）':'未登记 '+esc(b.error||'')}</div>`;
   const sn = $('#syncNow'); if (sn) sn.onclick = e => { e.preventDefault(); api('/api/sync/gdrive', {}); };
 }
 setInterval(renderSync, 1000);
@@ -523,7 +521,6 @@ function connect(){
 async function sync(){
     const st = await api('/api/state');
     state.scanner = st.scanner; state.job = st.job; state.sync = st.sync;
-    state.button = st.button;
     state.ai = st.ai; state.categories = st.categories || {}; renderCats();
     $('#logs').innerHTML=''; st.log.reverse().forEach(e => addLog(e, false));
     renderScanner(); renderJob(); renderSync();

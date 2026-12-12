@@ -1,5 +1,5 @@
 # 服务器上：cp scanhub.env.example scanhub.env 改好后 → docker compose up -d --build
-# 网络用 host：面板按键要收打印机发来的 UDP 54925，还要用本机 IP 登记；cloudflared 连本机 8110。
+# 网络用 host：cloudflared 直接连本机 8110，配置最简单。
 name: scanhub
 services:
   scanhub:

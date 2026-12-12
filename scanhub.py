@@ -639,80 +639,6 @@ def scanner_poller():
         time.sleep(4 if JOB.get("state") == "scanning" else 10)
 
 
-# ---------------------------------------------------------------- 打印机面板按键
-# Brother 的「扫描到电脑」：电脑用 SNMP 往打印机登记自己（DURATION 秒后过期，所以定时续），
-# 用户在面板选「扫描 → 到文件 / 到图像 → scanhub」后，打印机发一个 UDP 包到 HOST 端口。
-# 收到后我们照常用 eSCL 扫。到文件 = 新文档；到图像 = 接到 10 分钟内最近扫的那份（没有就新建）。
-BUTTON_HOST = os.environ.get("SCANHUB_BUTTON_HOST", "")  # 本机局域网 IP；空 = 不启用面板按键
-BUTTON_PORT = 54925
-BUTTON_NAME = os.environ.get("SCANHUB_BUTTON_NAME", "scanhub")
-PRINTER_IP = urllib.parse.urlparse(ESCL).hostname
-BUTTON = {"registered": None, "error": None}
-
-
-def button_register():
-    while True:
-        ok, err = True, None
-        for appnum, func in ((1, "FILE"), (2, "IMAGE")):
-            val = f'TYPE=BR;BUTTON=SCAN;USER="{BUTTON_NAME}";FUNC={func};HOST={BUTTON_HOST}:{BUTTON_PORT};APPNUM={appnum};DURATION=360;CC=1;'
-            try:
-                r = subprocess.run(["snmpset", "-v1", "-c", "internal", "-t", "3", "-r", "1", PRINTER_IP,
-                                    "1.3.6.1.4.1.2435.2.3.9.2.11.1.1.0", "s", val], capture_output=True, text=True, timeout=20)
-                if r.returncode != 0:
-                    ok, err = False, (r.stderr.strip() or "snmpset 失败")[:200]
-            except Exception as e:  # noqa: BLE001
-                ok, err = False, str(e)
-        if ok != bool(BUTTON["registered"]):
-            print(f"[button] 登记{'成功' if ok else '失败：' + str(err)}", flush=True)
-        BUTTON.update(registered=time.time() if ok else None, error=err)
-        time.sleep(300 if ok else 60)
-
-
-def wait_scanner_idle(limit=90):
-    t0 = time.time()
-    while time.time() - t0 < limit:
-        try:
-            body = urllib.request.urlopen(ESCL + "/ScannerStatus", timeout=5).read().decode()
-            if "<pwg:State>Idle" in body:
-                return True
-        except Exception:  # noqa: BLE001
-            pass
-        time.sleep(2)
-    return False
-
-
-def button_listener():
-    import socket
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    s.bind(("0.0.0.0", BUTTON_PORT))
-    last = 0.0
-    while True:
-        data, addr = s.recvfrom(4096)
-        txt = data.decode("latin-1", "replace")
-        print(f"[button] {addr[0]}: {txt!r}", flush=True)
-        m = re.search(r"FUNC=(\w+)", txt)
-        if addr[0] != PRINTER_IP or not m:
-            continue
-        if time.time() - last < 5:  # 打印机有时连发两次
-            continue
-        last = time.time()
-        func = m.group(1).upper()
-        target = None
-        if func == "IMAGE":
-            r = q1("select d.id from docs d join pages p on p.doc_id=d.id where d.trashed_at is null "
-                   "group by d.id having max(p.created) > ? order by max(p.created) desc limit 1", time.time() - 600)
-            target = r["id"] if r else None
-        label = "面板·到图像，接到上一份" if target else "面板·到文件"
-        log(f"收到打印机面板按键（{func}），开始扫描")
-
-        def go(target=target, label=label):
-            wait_scanner_idle()
-            if not start_scan(target, color=True, res=300, source=label):
-                log("面板按键：正在扫描别的，忽略这次")
-        threading.Thread(target=go, daemon=True).start()
-
-
 # ---------------------------------------------------------------- 同步到 Google Drive
 SYNC_DUE = {"t": None}
 SYNC_LOCK = threading.Lock()
@@ -1086,7 +1012,7 @@ class H(BaseHTTPRequestHandler):
             if path == "/api/stream":
                 return self.stream()
             if path == "/api/state":
-                return self.send_json({"scanner": SCANNER, "job": JOB, "sync": sync_status(), "button": BUTTON if BUTTON_HOST else None, "ai": ai_status(),
+                return self.send_json({"scanner": SCANNER, "job": JOB, "sync": sync_status(), "ai": ai_status(),
                                        "categories": category_counts(),
                                        "log": [dict(r) for r in q("select * from log order by id desc limit 80")]})
             if path == "/api/docs":
@@ -1220,7 +1146,7 @@ def main():
     for f in os.listdir(TMP):
         shutil.rmtree(os.path.join(TMP, f), ignore_errors=True) if os.path.isdir(os.path.join(TMP, f)) else os.remove(os.path.join(TMP, f))
     AI_EV.set()
-    for fn in (build_worker, scanner_poller, maintenance, ai_worker) + ((button_register, button_listener) if BUTTON_HOST else ()):
+    for fn in (build_worker, scanner_poller, maintenance, ai_worker):
         threading.Thread(target=fn, daemon=True).start()
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), H)
     srv.daemon_threads = True
