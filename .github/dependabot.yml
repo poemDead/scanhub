@@ -8,6 +8,10 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: {interval: monthly}
+    ignore:
+      # Python 版本升级要先重测 OCR，手动做；只接收同版本的补丁更新
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: monthly}
