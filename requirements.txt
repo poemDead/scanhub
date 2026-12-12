@@ -1,0 +1,8 @@
+# 版本固定，升级时一起改、重新测一遍 OCR
+ocrmypdf==17.15.1
+ocrmypdf-rapidocr==1.0.1
+rapidocr==3.10.1
+onnxruntime==1.32.0
+img2pdf==0.6.3
+pillow==13.0.0
+opencc==1.4.2

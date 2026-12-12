@@ -1,0 +1,9 @@
+scanhub.env
+secrets.env
+tunnel.env
+*.log
+__pycache__/
+.DS_Store
+*.err
+icloud.env
+*.sqlite

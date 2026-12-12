@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>扫描归档</title>
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16171a" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='6' y='3' width='20' height='26' rx='3' fill='%233b6fd8'/><rect x='10' y='9' width='12' height='2' fill='white'/><rect x='10' y='14' width='12' height='2' fill='white'/><rect x='10' y='19' width='8' height='2' fill='white'/></svg>">
+<style>
+:root{
+  --bg:#f6f5f2;--panel:#fff;--ink:#1c1d20;--muted:#6b6e76;--line:#e3e1dc;--soft:#efede8;
+  --accent:#3b6fd8;--accent-ink:#fff;--ok:#2f8a4e;--warn:#b7791f;--bad:#c2410c;--sel:#e6eefc;
+  --radius:10px;--shadow:0 1px 2px rgba(0,0,0,.05),0 2px 8px rgba(0,0,0,.04);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#16171a;--panel:#1f2024;--ink:#e8e8ea;--muted:#9a9ca3;--line:#303238;--soft:#26282d;
+  --accent:#6b95ef;--accent-ink:#0d1220;--ok:#5cc07c;--warn:#e0a84a;--bad:#f07a4a;--sel:#243250;
+  --shadow:none;}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;white-space:nowrap}
+button:hover:not(:disabled){border-color:var(--muted)}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button.danger{color:var(--bad)}
+button.ghost{border-color:transparent;background:transparent}
+button.ghost:hover:not(:disabled){background:var(--soft);border-color:transparent}
+input,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;outline:none}
+input:focus,textarea:focus{border-color:var(--accent)}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);height:100%}
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap;position:relative}
+header h1{font-size:15px;margin:0 6px 0 0;font-weight:650;letter-spacing:.02em}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);padding:3px 9px;border-radius:999px;background:var(--soft)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+.dot.pulse{animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.spacer{flex:1}
+.progress{position:absolute;left:0;bottom:-1px;height:3px;background:var(--accent);transition:width .3s;width:0}
+.scanbox{display:flex;gap:6px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:6px 10px;color:var(--muted)}
+.seg button.on{background:var(--soft);color:var(--ink);font-weight:600}
+main{display:grid;grid-template-columns:minmax(0,1fr) 420px;min-height:0}
+main.nodetail{grid-template-columns:minmax(0,1fr) 300px}
+.list{overflow:auto;padding:14px 16px 80px}
+.toolbar{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.toolbar input[type=search]{width:220px}
+.tabs{display:inline-flex;gap:2px}
+.tabs button{border:0;background:transparent;color:var(--muted);padding:6px 10px}
+.tabs button.on{color:var(--ink);font-weight:650;background:var(--soft)}
+.selbar{display:none;gap:8px;align-items:center;padding:8px 10px;background:var(--sel);border-radius:var(--radius);margin-bottom:12px}
+.selbar.show{display:flex}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.card{background:var(--panel);border:1.5px solid var(--line);border-radius:var(--radius);overflow:hidden;cursor:pointer;box-shadow:var(--shadow);position:relative;transition:border-color .15s, transform .15s}
+.card:hover{border-color:var(--muted)}
+.card.open{border-color:var(--accent)}
+.card.sel{border-color:var(--accent);background:var(--sel)}
+.card.fresh{animation:fresh 1.2s ease-out}
+@keyframes fresh{0%{transform:scale(.94);opacity:.2}100%{transform:none;opacity:1}}
+.card .thumb{aspect-ratio:210/297;background:var(--soft);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.card .thumb img{width:100%;height:100%;object-fit:contain;display:block;background:#fff}
+.card .meta{padding:7px 9px 9px}
+.card .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .sub{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.card .check{position:absolute;top:7px;left:7px;width:22px;height:22px;border-radius:6px;border:1.5px solid rgba(0,0,0,.25);background:rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center;font-size:13px;color:#fff}
+.card.sel .check{background:var(--accent);border-color:var(--accent)}
+.card .badge{position:absolute;top:7px;right:7px;font-size:11.5px;padding:1px 7px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff}
+.empty{color:var(--muted);padding:40px 0;text-align:center}
+aside{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.detail{flex:1;overflow:auto;padding:14px 16px;display:none}
+main:not(.nodetail) .detail{display:block}
+.detail .row{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.detail .title-in{font-size:16px;font-weight:650;flex:1;min-width:0}
+.detail label{font-size:12px;color:var(--muted)}
+.detail textarea{width:100%;min-height:52px;resize:vertical}
+.suggest{font-size:12.5px;margin:-4px 0 10px;color:var(--muted)}
+.suggest button{padding:2px 8px;font-size:12.5px}
+.pages{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:12px 0}
+.page{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--soft);position:relative}
+.page.drag{opacity:.4}
+.page.over{outline:2px dashed var(--accent);outline-offset:2px}
+.page img{width:100%;display:block;background:#fff;cursor:zoom-in}
+.page .no{position:absolute;top:6px;left:6px;font-size:11.5px;background:rgba(0,0,0,.6);color:#fff;padding:0 6px;border-radius:999px}
+.page .acts{display:flex;justify-content:space-between;padding:3px;background:var(--panel)}
+.page .acts button{padding:2px 6px;font-size:12.5px}
+.status{font-size:12.5px;color:var(--muted);display:flex;gap:6px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.status a{color:var(--accent);text-decoration:none}
+.err{color:var(--bad);font-size:12.5px;margin-bottom:10px}
+.ocr{white-space:pre-wrap;font-size:12.5px;color:var(--muted);background:var(--soft);border-radius:8px;padding:8px 10px;max-height:220px;overflow:auto}
+details summary{cursor:pointer;color:var(--muted);font-size:12.5px;margin:8px 0}
+.logbox{border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0;max-height:42%}
+main.nodetail .logbox{max-height:none;flex:1;border-top:0}
+.logbox h3{font-size:12px;color:var(--muted);margin:0;padding:10px 16px 6px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.logs{overflow:auto;padding:0 16px 12px;font-size:12.5px}
+.logs div{padding:3px 0;border-bottom:1px dashed var(--line);display:flex;gap:8px}
+.logs time{color:var(--muted);flex:none;font-variant-numeric:tabular-nums}
+.logs .new{animation:hl 2s}
+@keyframes hl{0%{background:var(--sel)}100%{background:transparent}}
+.sync{font-size:12px;color:var(--muted);padding:8px 16px;border-top:1px solid var(--line);display:grid;gap:3px}
+.sync b{font-weight:600;color:var(--ink)}
+.viewer{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:20;cursor:zoom-out}
+.viewer.show{display:flex}
+.viewer img{max-width:96vw;max-height:96vh;background:#fff}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30}
+.toast.show{opacity:1}
+.backbtn{display:none}
+@media (max-width: 860px){
+  header{padding:8px 10px;gap:8px}
+  header h1{display:none}
+  main,main.nodetail{grid-template-columns:minmax(0,1fr)}
+  aside{display:none;border-left:0}
+  main:not(.nodetail) aside{display:flex;position:fixed;inset:0;z-index:10}
+  main:not(.nodetail) .logbox{display:none}
+  .backbtn{display:inline-block}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+  .list{padding:10px}
+  .toolbar input[type=search]{width:100%;order:9}
+  .scanbox{width:100%}
+  .scanbox .primary,#scanAppend{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .spacer{display:none}
+}
+.kbd{font-size:11px;color:var(--muted)}
+.cats{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 12px}
+.cats:empty{display:none}
+.cats button{padding:3px 10px;border-radius:999px;font-size:12.5px;color:var(--muted)}
+.cats button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cats button span{opacity:.6;margin-left:2px}
+.chip{display:inline-block;font-size:11.5px;line-height:1.5;padding:0 7px;border-radius:999px;background:var(--soft);color:var(--muted);white-space:nowrap}
+.chip.soon{background:#fff1d6;color:#8a5a00}.chip.past{background:#fde2d8;color:var(--bad)}
+@media (prefers-color-scheme: dark){.chip.soon{background:#3a2e14;color:var(--warn)}.chip.past{background:#3a1f16}}
+.card .sub{flex-wrap:wrap;row-gap:3px}
+.card.multi .thumb{box-shadow:0 0 0 1px var(--line)}
+.card.multi{overflow:visible}
+.card.multi::before,.card.multi3::after{content:"";position:absolute;inset:3px -4px -4px 3px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);z-index:-1;transform:rotate(1.4deg);box-shadow:var(--shadow)}
+.card.multi3::after{inset:6px -8px -8px 6px;transform:rotate(2.8deg);z-index:-2}
+.grid{isolation:isolate}
+.card .thumb{position:relative;border-radius:var(--radius) var(--radius) 0 0}
+.card .dots{position:absolute;left:0;right:0;bottom:6px;display:flex;gap:4px;justify-content:center;pointer-events:none}
+.card .dots i{width:6px;height:6px;border-radius:50%;background:rgba(0,0,0,.25)}
+.card .dots i.on{background:var(--accent)}
+.card .badge.sem{right:auto;left:36px;background:var(--accent)}
+.ai{background:var(--soft);border-radius:var(--radius);padding:10px 12px;margin:0 0 12px;font-size:13px}
+.ai .sum{margin:0 0 8px;line-height:1.55}
+.ai .kv{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.ai .kv div{display:flex;gap:6px;min-width:0}
+.ai .kv span{color:var(--muted);flex:none}
+.ai .kv b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.ai .tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}
+.ai .tags .chip{background:var(--panel)}
+.ai .aifoot{margin-top:8px;font-size:12px;color:var(--muted);display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.ai .aifoot a{color:var(--accent);text-decoration:none}
+.err-inline{color:var(--bad)}
+#sync b{flex:none;white-space:nowrap}
+.pages{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <h1>扫描归档</h1>
+  <span class="pill" id="scannerPill" title="打印机 eSCL 状态"><span class="dot" id="scannerDot"></span><span id="scannerText">连接中…</span></span>
+  <span class="pill" id="connPill" title="和服务器的实时连接"><span class="dot" id="connDot"></span><span id="connText">连接中</span></span>
+  <span class="spacer"></span>
+  <div class="scanbox">
+    <div class="seg" title="颜色"><button id="cColor" class="on">彩色</button><button id="cGray">灰度</button></div>
+    <button class="primary" id="scanNew" title="放好纸，扫一份新文档">扫描新文档</button>
+    <button id="scanAppend" title="扫下一页，接到右边打开的文档后面" disabled>扫描下一页 → 接到当前文档</button>
+  </div>
+  <div class="progress" id="progress"></div>
+</header>
+<main class="nodetail" id="main">
+  <section class="list">
+    <div class="toolbar">
+      <div class="tabs"><button id="tabDocs" class="on">文档</button><button id="tabTrash">回收站</button></div>
+      <input type="search" id="search" placeholder="搜索：关键词，或描述内容">
+      <span class="spacer"></span>
+      <span class="kbd" id="count"></span>
+    </div>
+    <div class="cats" id="cats"></div>
+    <div class="selbar" id="selbar">
+      <span id="selText"></span>
+      <button class="primary" id="mergeBtn">合并（按选择顺序）</button>
+      <button class="danger" id="trashSelBtn">删除</button>
+      <span class="spacer"></span>
+      <button class="ghost" id="clearSel">取消选择</button>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty" hidden></div>
+  </section>
+  <aside>
+    <div class="detail" id="detail"></div>
+    <div class="logbox">
+      <h3><span>活动</span><span id="jobText"></span></h3>
+      <div class="logs" id="logs"></div>
+    </div>
+    <div class="sync" id="sync"></div>
+  </aside>
+</main>
+</div>
+<div class="viewer" id="viewer"><img id="viewerImg" alt=""></div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = s => document.querySelector(s);
+const state = {docs:new Map(), view:'docs', q:'', open:null, sel:[], color:true, job:{state:'idle'}, scanner:{}, sync:{}, fresh:new Set()};
+const api = async (path, body) => {
+  const r = await fetch(path, body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(j.error || ('出错了 ' + r.status)); throw new Error(j.error); }
+  return j;
+};
+let toastT; function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),2600); }
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ago = ts => { if(!ts) return '—'; const s=(Date.now()/1000-ts); if(s<60) return '刚刚'; if(s<3600) return Math.floor(s/60)+' 分钟前'; if(s<86400) return Math.floor(s/3600)+' 小时前'; return new Date(ts*1000).toLocaleDateString('zh-CN')+' '+new Date(ts*1000).toTimeString().slice(0,5); };
+const hm = ts => new Date(ts*1000).toTimeString().slice(0,8);
+const STATE_TXT = {pending:'等待生成', building:'生成 PDF / OCR 中…', ready:'已归档', error:'出错'};
+
+// ---------- 列表
+async function loadDocs(){
+  const list = await api(`/api/docs?trash=${state.view==='trash'?1:0}&q=${encodeURIComponent(state.q)}&cat=${encodeURIComponent(state.cat||'')}`);
+  state.docs = new Map(list.map(d => [d.id, d]));
+  state.order = list.map(d => d.id);
+  renderGrid();
+  if (state.open && !state.docs.has(state.open)) closeDetail();
+}
+function inView(d, had){
+  if (!d) return false;
+  if ((state.view==='trash') !== !!d.trashed_at) return false;
+  if (state.cat && d.category !== state.cat && !had) return false;
+  return had || !state.q; // 有搜索词时，只更新结果里已有的，不往里加新的
+}
+function renderGrid(){
+  let docs = [...state.docs.values()];
+  if (state.q) { const pos = new Map((state.order||[]).map((id,i)=>[id,i])); docs.sort((a,b) => (pos.get(a.id)??-1) - (pos.get(b.id)??-1)); }
+  else docs.sort((a,b) => state.view==='trash' ? b.trashed_at-a.trashed_at : b.created-a.created);
+  $('#grid').innerHTML = docs.map(cardHtml).join('');
+  const e = $('#empty');
+  e.hidden = docs.length > 0;
+  e.textContent = state.q ? '没有匹配的文档' : (state.view==='trash' ? '回收站是空的。删掉的东西在这里保留 30 天。' : '还没有扫描件。把纸放上玻璃板，点右上角「扫描新文档」。');
+  $('#count').textContent = docs.length ? `${docs.length} 份` : '';
+  renderSelbar();
+}
+function cardHtml(d){
+  const p = d.pages[0];
+  const si = state.sel.indexOf(d.id);
+  const busy = d.state==='building'||d.state==='pending';
+  const n = d.pages.length;
+  const due = dueInfo(d.due_date);
+  return `<div class="card ${state.open===d.id?'open':''} ${si>=0?'sel':''} ${state.fresh.has(d.id)?'fresh':''} ${n>1?'multi':''} ${n>2?'multi3':''}" data-id="${d.id}">
+    ${state.view==='docs'?`<div class="check" data-act="sel">${si>=0?si+1:''}</div>`:''}
+    ${n>1?`<div class="badge" data-badge>1/${n}</div>`:''}
+    ${d.match==='semantic'?`<div class="badge sem" title="语义相近（不含关键词）">相近</div>`:''}
+    <div class="thumb" data-scrub="${n>1?1:0}">${p?`<img loading="lazy" src="${p.thumb}" alt="">`:''}
+      ${n>1?`<div class="dots">${d.pages.slice(0,12).map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}</div>
+    <div class="meta"><div class="title" title="${esc(d.title)}">${esc(d.title)}</div>
+    <div class="sub">${busy?'<span class="dot warn pulse"></span>':d.state==='error'?'<span class="dot bad"></span>':'<span class="dot ok"></span>'}${esc(d.doc_date)}
+      ${d.category?`<span class="chip">${esc(d.category)}</span>`:''}${due?`<span class="chip ${due.cls}" title="截止 ${esc(d.due_date)}">${due.txt}</span>`:''}</div></div></div>`;
+}
+function dueInfo(due){
+  if (!due) return null;
+  const days = Math.round((new Date(due+'T00:00:00') - new Date(new Date().toDateString()))/86400000);
+  if (days < 0) return {cls:'past', txt:`已过 ${due.slice(5)}`};
+  if (days <= 14) return {cls:'soon', txt: days===0?'今天截止':`${days} 天后截止`};
+  return {cls:'', txt:`截止 ${due.slice(5)}`};
+}
+// 多页卡片：鼠标在缩略图上横向移动 = 翻页预览（手机上左右滑动同理）
+function scrub(thumb, clientX){
+  const card = thumb.closest('.card'); const d = state.docs.get(+card.dataset.id); if (!d || d.pages.length < 2) return;
+  const r = thumb.getBoundingClientRect();
+  const i = Math.min(d.pages.length-1, Math.max(0, Math.floor((clientX - r.left) / r.width * d.pages.length)));
+  if (thumb.dataset.i == i) return; thumb.dataset.i = i;
+  thumb.querySelector('img').src = d.pages[i].thumb;
+  const b = card.querySelector('[data-badge]'); if (b) b.textContent = `${i+1}/${d.pages.length}`;
+  thumb.querySelectorAll('.dots i').forEach((el,k)=>el.classList.toggle('on', k===i));
+}
+function unscrub(thumb){
+  const card = thumb.closest('.card'); const d = state.docs.get(+card.dataset.id); if (!d || !thumb.dataset.i) return;
+  delete thumb.dataset.i; thumb.querySelector('img').src = d.pages[0].thumb;
+  const b = card.querySelector('[data-badge]'); if (b) b.textContent = `1/${d.pages.length}`;
+  thumb.querySelectorAll('.dots i').forEach((el,k)=>el.classList.toggle('on', k===0));
+}
+$('#grid').addEventListener('pointermove', e => { const t = e.target.closest('.thumb[data-scrub="1"]'); if (t) scrub(t, e.clientX); });
+$('#grid').addEventListener('pointerout', e => { const t = e.target.closest('.thumb[data-scrub="1"]'); if (t && !t.contains(e.relatedTarget)) unscrub(t); });
+$('#grid').addEventListener('touchmove', e => { const t = e.target.closest('.thumb[data-scrub="1"]'); if (t) scrub(t, e.touches[0].clientX); }, {passive:true});
+function renderCats(){
+  const c = state.categories || {}; const keys = Object.keys(c);
+  $('#cats').innerHTML = keys.length && state.view==='docs' ? [`<button class="${state.cat?'':'on'}" data-cat="">全部</button>`]
+    .concat(keys.map(k => `<button class="${state.cat===k?'on':''}" data-cat="${esc(k)}">${esc(k)} <span>${c[k]}</span></button>`)).join('') : '';
+}
+$('#cats').addEventListener('click', e => { const b = e.target.closest('button[data-cat]'); if (!b) return; state.cat = b.dataset.cat || ''; renderCats(); loadDocs(); });
+$('#grid').addEventListener('click', e => {
+  const card = e.target.closest('.card'); if (!card) return;
+  const id = +card.dataset.id;
+  if (e.target.closest('[data-act=sel]') || e.metaKey || e.ctrlKey || e.shiftKey) { toggleSel(id); return; }
+  openDetail(id);
+});
+function toggleSel(id){
+  const i = state.sel.indexOf(id);
+  i>=0 ? state.sel.splice(i,1) : state.sel.push(id);
+  renderGrid();
+}
+function renderSelbar(){
+  state.sel = state.sel.filter(id => state.docs.has(id));
+  const n = state.sel.length;
+  $('#selbar').classList.toggle('show', n>0 && state.view==='docs');
+  $('#selText').textContent = `已选 ${n} 份` + (n>=2 ? `，合并后以「${state.docs.get(state.sel[0])?.title}」为准` : '');
+  $('#mergeBtn').disabled = n < 2;
+}
+$('#clearSel').onclick = () => { state.sel=[]; renderGrid(); };
+$('#mergeBtn').onclick = async () => {
+  const r = await api('/api/merge', {ids: state.sel});
+  state.sel = []; toast('已合并'); openDetail(r.id);
+};
+$('#trashSelBtn').onclick = async () => {
+  if (!confirm(`把选中的 ${state.sel.length} 份放进回收站？（30 天内可恢复）`)) return;
+  for (const id of [...state.sel]) await api(`/api/docs/${id}/trash`, {});
+  state.sel = []; renderGrid();
+};
+$('#tabDocs').onclick = () => setView('docs');
+$('#tabTrash').onclick = () => setView('trash');
+function setView(v){ state.view=v; state.sel=[]; $('#tabDocs').classList.toggle('on',v==='docs'); $('#tabTrash').classList.toggle('on',v==='trash'); closeDetail(); loadDocs(); }
+let searchT; $('#search').addEventListener('input', e => { clearTimeout(searchT); searchT=setTimeout(()=>{ state.q=e.target.value.trim(); loadDocs(); }, 250); });
+
+// ---------- 详情
+async function openDetail(id){
+  state.open = id;
+  history.replaceState(null, '', '#d' + id);
+  $('#main').classList.remove('nodetail');
+  const d = await api(`/api/docs/${id}`);
+  state.docs.set(id, Object.assign(state.docs.get(id)||{}, d));
+  renderDetail(d); renderGrid(); updateScanButtons();
+}
+function closeDetail(){ state.open=null; if (location.hash) history.replaceState(null, '', location.pathname);$('#main').classList.add('nodetail'); $('#detail').innerHTML=''; renderGrid(); updateScanButtons(); }
+function renderDetail(d){
+  const el = $('#detail');
+  const trash = !!d.trashed_at;
+  const focus = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : null;
+  if (focus && (focus==='dTitle'||focus==='dNote'||focus==='dDate')) { renderPagesOnly(d); renderStatus(d); return; }
+  el.innerHTML = `
+    <div class="row"><button class="ghost backbtn" id="dBack">← 返回</button>
+      <input class="title-in" id="dTitle" value="${esc(d.title)}" ${trash?'disabled':''}>
+      <button class="ghost" id="dClose" title="关闭">✕</button></div>
+    <div id="dSuggest"></div>
+    <div class="row"><label>日期</label><input type="date" id="dDate" value="${esc(d.doc_date)}" ${trash?'disabled':''}>
+      <span class="spacer"></span>
+      ${trash ? `<button id="dRestore" class="primary">恢复</button><button id="dPurge" class="danger">彻底删除</button>`
+              : `<button id="dTrash" class="danger">删除</button>`}</div>
+    <div id="dStatus"></div>
+    <textarea id="dNote" placeholder="备注（可选）" ${trash?'disabled':''}>${esc(d.note)}</textarea>
+    <div class="pages" id="dPages"></div>
+    <details ${d.ocr?'':'hidden'}><summary>识别出的文字</summary><div class="ocr" id="dOcr"></div></details>`;
+  renderPagesOnly(d); renderStatus(d);
+  const save = (k, v) => api(`/api/docs/${d.id}/update`, {[k]: v}).catch(()=>{});
+  const t = $('#dTitle'); t.onchange = () => save('title', t.value);
+  t.onkeydown = e => { if (e.key==='Enter') t.blur(); };
+  $('#dDate').onchange = e => save('doc_date', e.target.value);
+  $('#dNote').onchange = e => save('note', e.target.value);
+  $('#dClose').onclick = closeDetail; $('#dBack').onclick = closeDetail;
+  if (trash) {
+    $('#dRestore').onclick = async () => { await api(`/api/docs/${d.id}/restore`, {}); toast('已恢复'); closeDetail(); };
+    $('#dPurge').onclick = async () => { if (confirm('彻底删除，不能恢复。确定？')) { await api(`/api/docs/${d.id}/purge`, {}); closeDetail(); } };
+  } else {
+    $('#dTrash').onclick = async () => { await api(`/api/docs/${d.id}/trash`, {}); toast('已放进回收站（30 天内可恢复）'); closeDetail(); };
+  }
+}
+function renderStatus(d){
+  const s = $('#dStatus'); if (!s) return;
+  const busy = d.state==='building'||d.state==='pending';
+  s.innerHTML = `<div class="status"><span class="dot ${busy?'warn pulse':d.state==='error'?'bad':'ok'}"></span>${STATE_TXT[d.state]||d.state}
+    ${d.pdf && !d.trashed_at ? `· <a href="/files/archive/${encodeURI(d.pdf)}" target="_blank">打开 PDF</a> · <span title="归档路径">${esc(d.pdf)}</span>` : ''}
+    ${!d.trashed_at && d.state!=='building' ? ` · <a href="#" id="dRebuild">重新生成</a>`:''}</div>
+    ${d.error?`<div class="err">${esc(d.error)}</div>`:''}`;
+  const rb = $('#dRebuild'); if (rb) rb.onclick = e => { e.preventDefault(); api(`/api/docs/${d.id}/rebuild`, {}); };
+  const sg = $('#dSuggest');
+  if (sg) sg.innerHTML = aiHtml(d);
+  const re = $('#dEnrich'); if (re) re.onclick = e => { e.preventDefault(); api(`/api/docs/${d.id}/enrich`, {}).then(()=>toast('已排队重新整理')); };
+  const o = $('#dOcr'); if (o && d.ocr !== undefined) { o.textContent = d.ocr; o.closest('details').hidden = !d.ocr; }
+}
+function aiHtml(d){
+  if (d.ai_state === 'off' || d.trashed_at) return '';
+  const st = {pending:'<span class="dot warn pulse"></span> AI 整理中…', wait:'<span class="dot"></span> 等 OCR 完成后整理', error:'<span class="dot bad"></span> AI 整理失败', done:''}[d.ai_state] ?? '';
+  const due = dueInfo(d.due_date);
+  const row = (k, v) => v ? `<div><span>${k}</span><b>${v}</b></div>` : '';
+  return `<div class="ai">
+    ${d.summary ? `<p class="sum">${esc(d.summary)}</p>` : ''}
+    <div class="kv">${row('分类', esc(d.category))}${row('发件方', esc(d.issuer))}${row('金额', esc(d.amount))}${row('截止', d.due_date ? `${esc(d.due_date)}${due?` <span class="chip ${due.cls}">${due.txt}</span>`:''}` : '')}</div>
+    ${d.tags && d.tags.length ? `<div class="tags">${d.tags.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}
+    <div class="aifoot">${st}${d.ai_error ? ` <span class="err-inline">${esc(d.ai_error).slice(0,120)}</span>` : ''}
+      ${d.ai_model && d.ai_state==='done' ? `AI 整理（${esc(d.ai_model)}）${d.title_user?' · 标题是你改的，AI 不覆盖':''}` : ''} · <a href="#" id="dEnrich">重新整理</a></div>
+  </div>`;
+}
+function renderPagesOnly(d){
+  const box = $('#dPages'); if (!box) return;
+  const trash = !!d.trashed_at, n = d.pages.length;
+  box.innerHTML = d.pages.map((p,i) => `<div class="page" draggable="${!trash}" data-pid="${p.id}">
+    <span class="no">${i+1}/${n}</span><img src="${p.thumb}" data-full="${p.full}" data-rot="${p.rot}" alt="">
+    ${trash?'':`<div class="acts">
+      <span><button class="ghost" data-a="left" title="往前挪" ${i===0?'disabled':''}>←</button><button class="ghost" data-a="right" title="往后挪" ${i===n-1?'disabled':''}>→</button></span>
+      <span><button class="ghost" data-a="rot" title="顺时针转 90°">旋转</button><button class="ghost" data-a="split" title="从这页起拆成新文档" ${i===0?'disabled':''}>拆分</button><button class="ghost danger" data-a="del" title="删掉这页">删页</button></span></div>`}
+  </div>`).join('');
+  const order = () => [...box.querySelectorAll('.page')].map(x => +x.dataset.pid);
+  box.onclick = async e => {
+    const img = e.target.closest('img');
+    if (img) { const v=$('#viewerImg'); v.src=img.dataset.full; v.style.transform=`rotate(${img.dataset.rot}deg)`; $('#viewer').classList.add('show'); return; }
+    const b = e.target.closest('button[data-a]'); if (!b) return;
+    const pid = +b.closest('.page').dataset.pid, a = b.dataset.a;
+    if (a==='rot') return api(`/api/pages/${pid}/rotate`, {deg:90});
+    if (a==='del') { if (n===1 && !confirm('这是最后一页，删掉就是把整份文档放进回收站。继续？')) return; return api(`/api/pages/${pid}/delete`, {}); }
+    if (a==='split') { const r = await api(`/api/docs/${d.id}/split`, {page_id: pid}); toast('已拆成新文档'); return; }
+    const o = order(), i = o.indexOf(pid), j = a==='left' ? i-1 : i+1;
+    [o[i], o[j]] = [o[j], o[i]];
+    api(`/api/docs/${d.id}/reorder`, {page_ids: o});
+  };
+  let dragEl = null;
+  box.ondragstart = e => { dragEl = e.target.closest('.page'); dragEl?.classList.add('drag'); };
+  box.ondragend = () => { dragEl?.classList.remove('drag'); box.querySelectorAll('.over').forEach(x=>x.classList.remove('over')); dragEl=null; };
+  box.ondragover = e => { e.preventDefault(); const t=e.target.closest('.page'); box.querySelectorAll('.over').forEach(x=>x.classList.remove('over')); if (t && t!==dragEl) t.classList.add('over'); };
+  box.ondrop = e => {
+    e.preventDefault(); const t = e.target.closest('.page'); if (!t || !dragEl || t===dragEl) return;
+    const o = order(), from = o.indexOf(+dragEl.dataset.pid), to = o.indexOf(+t.dataset.pid);
+    o.splice(to, 0, o.splice(from,1)[0]);
+    api(`/api/docs/${d.id}/reorder`, {page_ids: o});
+  };
+}
+$('#viewer').onclick = () => $('#viewer').classList.remove('show');
+document.addEventListener('keydown', e => { if (e.key==='Escape') { if ($('#viewer').classList.contains('show')) $('#viewer').classList.remove('show'); else if (state.open && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) closeDetail(); } });
+
+// ---------- 扫描
+$('#cColor').onclick = () => { state.color=true; $('#cColor').classList.add('on'); $('#cGray').classList.remove('on'); };
+$('#cGray').onclick = () => { state.color=false; $('#cGray').classList.add('on'); $('#cColor').classList.remove('on'); };
+state.wantOpen = false;
+$('#scanNew').onclick = () => scan(null);
+$('#scanAppend').onclick = () => scan(state.open);
+async function scan(docId){
+  state.wantOpen = true;
+  await api('/api/scan', {doc_id: docId, color: state.color, res: 300}).catch(()=>{ state.wantOpen=false; });
+}
+function updateScanButtons(){
+  const busy = state.job.state==='scanning';
+  const off = state.scanner.state==='offline';
+  $('#scanNew').disabled = busy || off;
+  const od = state.open && state.docs.get(state.open);
+  $('#scanAppend').disabled = busy || off || !od || !!od.trashed_at;
+  $('#scanAppend').textContent = od && !od.trashed_at ? `扫描下一页 → 接到「${od.title.length>10?od.title.slice(0,10)+'…':od.title}」` : '扫描下一页 → 接到当前文档';
+  $('#scanNew').textContent = busy ? `扫描中 ${state.job.progress||0}%` : '扫描新文档';
+}
+function renderJob(){
+  const j = state.job;
+  const p = $('#progress');
+  if (j.state==='scanning') { p.style.width = Math.max(3, j.progress||0)+'%'; p.style.opacity=1; }
+  else if (p.style.opacity==='1') { p.style.width='100%'; setTimeout(()=>{ p.style.opacity=0; p.style.width='0'; }, 400); }
+  $('#jobText').textContent = j.state==='scanning' ? `正在扫描 ${j.progress||0}%（${j.source||''}）` : j.state==='error' ? '上次扫描失败' : '';
+  updateScanButtons();
+}
+function renderScanner(){
+  const s = state.scanner.state;
+  const map = {idle:['ok','打印机就绪'], busy:['warn pulse','打印机忙'], offline:['bad','打印机离线'], stopped:['bad','打印机停止'], unknown:['','打印机状态未知']};
+  const [cls, txt] = map[s] || map.unknown;
+  $('#scannerDot').className = 'dot ' + cls; $('#scannerText').textContent = txt;
+  updateScanButtons();
+}
+function renderSync(){
+  const g = state.sync.gdrive, i = state.sync.icloud || {};
+  const line = (name, s, extra='') => {
+    if (!s) return `<div>${name}：未配置</div>`;
+    let st = s.running ? '<span class="dot warn pulse"></span> 同步中…' : s.ts ? `<span class="dot ${s.ok?'ok':'bad'}"></span> ${ago(s.ts)}${s.ok?'':' 失败'}` : '<span class="dot"></span> 还没同步过';
+    if (s.due && !s.running) st += ` · ${Math.max(0, Math.round(s.due - Date.now()/1000))} 秒后同步`;
+    return `<div style="display:flex;gap:6px;align-items:center"><b>${name}</b> ${st} ${extra}</div>${s.msg && !s.ok ? `<div style="color:var(--bad)">${esc(s.msg)}</div>`:''}`;
+  };
+  $('#sync').innerHTML = line('Google Drive', g, g ? '<a href="#" id="syncNow" style="color:var(--accent);margin-left:auto">立即同步</a>' : '') + line('iCloud', i.ts ? i : {ts:null}, '<span style="margin-left:auto">每晚由 Mac 拉取</span>');
+  const bk = state.sync.backup;
+  if (bk) $('#sync').innerHTML += line('原始数据备份', bk.ts ? Object.assign({}, bk, {running:false, due:null}) : {ts:null}, '<span style="margin-left:auto">每晚</span>');
+  const ai = state.ai;
+  if (ai && ai.on) $('#sync').innerHTML += `<div style="display:flex;gap:6px;align-items:center"><b>AI 整理</b> <span class="dot ${ai.pending?'warn pulse':'ok'}"></span> ${esc(ai.model)}${ai.pending?` · 排队 ${ai.pending} 份`:''} · 今天用了 ${Math.round(ai.neurons_today)}/10000 免费额度</div>`;
+  const b = state.button;
+  if (b) $('#sync').innerHTML += `<div style="display:flex;gap:6px;align-items:center"><b>面板按键</b> <span class="dot ${b.registered?'ok':'bad'}"></span> ${b.registered?'已登记（打印机上选 扫描 → 到文件 / 到图像 → scanhub）':'未登记 '+esc(b.error||'')}</div>`;
+  const sn = $('#syncNow'); if (sn) sn.onclick = e => { e.preventDefault(); api('/api/sync/gdrive', {}); };
+}
+setInterval(renderSync, 1000);
+
+// ---------- 日志
+function addLog(entry, isNew){
+  const div = document.createElement('div');
+  div.innerHTML = `<time>${hm(entry.ts)}</time><span>${esc(entry.msg)}</span>`;
+  if (entry.doc_id) { div.style.cursor='pointer'; div.onclick = () => { if (state.view!=='docs') setView('docs'); openDetail(entry.doc_id).catch(()=>{}); }; }
+  if (isNew) div.className = 'new';
+  $('#logs').prepend(div);
+  while ($('#logs').children.length > 120) $('#logs').lastChild.remove();
+}
+
+// ---------- 实时
+function onEvent(ev){
+  if (ev.type==='doc') { refreshStateSoon();
+    const d = ev.doc, had = state.docs.has(ev.id);
+    if (d && inView(d, had)) {
+      if (!had) { state.fresh.add(d.id); setTimeout(()=>state.fresh.delete(d.id), 1500); }
+      state.docs.set(d.id, Object.assign(state.docs.get(d.id)||{}, d));
+    } else if (had) state.docs.delete(ev.id);
+    renderGrid();
+    if (state.open === ev.id) {
+      if (!d || (!!d.trashed_at !== (state.view==='trash'))) closeDetail();
+      else api(`/api/docs/${ev.id}`).then(full => { if (state.open===ev.id) { state.docs.set(ev.id, Object.assign(state.docs.get(ev.id)||{}, full)); renderDetail(full); updateScanButtons(); } }).catch(()=>{});
+    }
+  } else if (ev.type==='job') {
+    const prev = state.job.state; state.job = ev.job; renderJob();
+    if (prev==='scanning' && ev.job.state==='idle' && ev.job.last_doc && state.wantOpen) { state.wantOpen=false; if (state.view==='docs') openDetail(ev.job.last_doc); }
+    if (ev.job.state==='error') { state.wantOpen=false; toast(ev.job.error || '扫描失败'); }
+  } else if (ev.type==='scanner') { state.scanner = ev.scanner; renderScanner(); }
+  else if (ev.type==='sync') { state.sync = ev.sync; renderSync(); }
+  else if (ev.type==='log') addLog(ev.entry, true);
+}
+let stateT; function refreshStateSoon(){ clearTimeout(stateT); stateT = setTimeout(async () => { const st = await api('/api/state').catch(()=>null); if (st) { state.ai = st.ai; state.categories = st.categories || {}; renderCats(); renderSync(); } }, 1500); }
+function connect(){
+  const es = new EventSource('/api/stream');
+  es.onopen = () => { $('#connDot').className='dot ok'; $('#connText').textContent='实时'; if (state.lost) { state.lost=false; sync(); } };
+  es.onmessage = e => onEvent(JSON.parse(e.data));
+  es.onerror = () => { state.lost = true; $('#connDot').className='dot bad pulse'; $('#connText').textContent='断开，重连中'; };
+}
+async function sync(){
+    const st = await api('/api/state');
+    state.scanner = st.scanner; state.job = st.job; state.sync = st.sync;
+    state.button = st.button;
+    state.ai = st.ai; state.categories = st.categories || {}; renderCats();
+    $('#logs').innerHTML=''; st.log.reverse().forEach(e => addLog(e, false));
+    renderScanner(); renderJob(); renderSync();
+    await loadDocs().catch(()=>{});
+    if (state.open) openDetail(state.open).catch(closeDetail);
+}
+{ const m = location.hash.match(/^#d(\d+)$/); if (m) state.open = +m[1]; }
+connect(); sync();
+</script>
+</body>
+</html>

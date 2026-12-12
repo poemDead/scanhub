@@ -1,0 +1,36 @@
+# 服务器上：cp scanhub.env.example scanhub.env 改好后 → docker compose up -d --build
+# 网络用 host：面板按键要收打印机发来的 UDP 54925，还要用本机 IP 登记；cloudflared 连本机 8110。
+name: scanhub
+services:
+  scanhub:
+    build: .
+    image: scanhub:latest
+    container_name: scanhub
+    network_mode: host
+    restart: unless-stopped
+    user: "${SCANHUB_UID:-996}:${SCANHUB_GID:-985}"   # 宿主机上拥有 /srv/scans 和 /var/lib/scanhub 的用户
+    env_file:
+      - scanhub.env            # 个人配置（不进仓库，模板见 scanhub.env.example）
+      - path: secrets.env      # CF_ACCOUNT_ID / CF_AI_TOKEN（不进仓库）
+        required: false
+    environment:
+      HOME: /var/lib/scanhub
+    volumes:
+      - /srv/scans:/srv/scans                 # 页面图、数据库、归档 PDF
+      - /var/lib/scanhub:/var/lib/scanhub     # rclone.conf（Drive 授权，rclone 会刷新 token，所以可写）
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    container_name: scanhub-cloudflared
+    network_mode: host
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    env_file:
+      - path: tunnel.env       # TUNNEL_TOKEN（不进仓库）
+        required: false
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

@@ -1,0 +1,11 @@
+.git
+secrets.env
+tunnel.env
+*.log
+deploy
+README.md
+docs
+.github
+ruff.toml
+LICENSE
+*.example

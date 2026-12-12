@@ -1,0 +1,5 @@
+line-length = 160
+target-version = "py312"
+[lint]
+# 只查真问题（语法错误、未定义名字、未使用的导入等），不管风格
+select = ["E9", "F"]

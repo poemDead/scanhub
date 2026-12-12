@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<!-- 把 __HOME__ 换成你的家目录，拷到 ~/Library/LaunchAgents/ 后 launchctl bootstrap gui/$(id -u) <文件> -->
+<key>Label</key><string>local.scanhub-icloud</string>
+<key>ProgramArguments</key><array><string>/usr/bin/osascript</string><string>__HOME__/.local/share/scanhub/deploy/ghostty_launch.applescript</string><string>/bin/bash __HOME__/.local/share/scanhub/deploy/icloud-sync.sh</string></array>
+<key>StandardErrorPath</key><string>__HOME__/.local/share/scanhub/icloud-sync-launch.err</string>
+<key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>45</integer></dict>
+</dict></plist>
