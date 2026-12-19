@@ -16,6 +16,20 @@ DEST="$ICLOUD_DEST"
 TRASH="$ICLOUD_TRASH_BASE/$(date +%F)"
 SH="$(dirname "$DEST")"
 LOG="$HOME/.local/share/scanhub/icloud-sync.log"
+SILENT="${SCANHUB_SYNC_SILENT:-0}"
+LOCKDIR="${TMPDIR:-/tmp}/scanhub-icloud-sync.lock"
+if ! mkdir "$LOCKDIR" 2>/dev/null; then
+  # 检查持锁进程是否已退出，避免异常中断遗留死锁
+  old_pid="$(cat "$LOCKDIR/pid" 2>/dev/null || true)"
+  if [ -n "$old_pid" ] && kill -0 "$old_pid" 2>/dev/null; then
+    exit 0
+  fi
+  rm -rf "$LOCKDIR"
+  mkdir "$LOCKDIR" 2>/dev/null || exit 0
+fi
+echo $$ >"$LOCKDIR/pid"
+trap 'rm -rf "$LOCKDIR"' EXIT
+
 [ -t 1 ] && printf '\033]0;扫描件 → iCloud（跑完自己关）\007'
 exec >>"$LOG" 2>&1
 echo "==== $(date '+%F %T') 开始"
@@ -24,15 +38,25 @@ report() {  # $1=ok(true/false) $2=msg
   /usr/bin/python3 -c 'import json,sys;print(json.dumps({"ok":sys.argv[1]=="true","msg":sys.argv[2]},ensure_ascii=False))' "$1" "$2" |
     curl -s -m 10 -X POST -H 'Content-Type: application/json' --data-binary @- "$API" >/dev/null || echo "回报 scanhub 失败"
   echo "结果：$1 $2"
-  [ "$1" = true ] || osascript -e "display notification \"$2\" with title \"扫描件 → iCloud\"" >/dev/null 2>&1
+  if [ "$1" != true ] && [ "$SILENT" != "1" ]; then
+    osascript -e "display notification \"$2\" with title \"扫描件 → iCloud\"" >/dev/null 2>&1
+  fi
 }
 
-ls "$SH" >/dev/null 2>&1 || { report false "读不了 iCloud 共享文件夹（Ghostty 要有完全磁盘访问）"; exit 1; }
+ls "$SH" >/dev/null 2>&1 || { report false "读不了 iCloud 共享文件夹（需要完全磁盘访问权限）"; exit 1; }
 mkdir -p "$DEST" || { report false "建不了 $DEST"; exit 1; }
 
 # 远端清单：相对路径<TAB>大小<TAB>修改时间（整数秒）
-remote=$(ssh -o BatchMode=yes -o ConnectTimeout=15 "$SRC_HOST" "cd $SRC_DIR && find . -type f -name '*.pdf' -printf '%P\t%s\t%T@\n'") ||
-  { report false "连不上服务器或读不了归档目录"; exit 1; }
+SSH_TIMEOUT=15
+[ "$SILENT" = "1" ] && SSH_TIMEOUT=5
+remote=$(ssh -o BatchMode=yes -o ConnectTimeout="$SSH_TIMEOUT" "$SRC_HOST" "cd $SRC_DIR && find . -type f -name '*.pdf' -printf '%P\t%s\t%T@\n'") || {
+  if [ "$SILENT" = "1" ]; then
+    echo "结果：skip 连不上服务器（静默跳过）"
+    exit 0
+  fi
+  report false "连不上服务器或读不了归档目录"
+  exit 1
+}
 
 # 1. 远端没有的、或和远端大小/时间不同的（要被覆盖的旧版）→ 先挪到已删除
 moved=$(REMOTE="$remote" /usr/bin/python3 - "$DEST" "$TRASH" <<'PY'

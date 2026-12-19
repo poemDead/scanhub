@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- 把 __HOME__ 换成家目录，拷到 ~/Library/LaunchAgents/ 后 launchctl bootstrap gui/$(id -u) <文件> -->
+  <key>Label</key>
+  <string>local.scanhub-icloud-daemon</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__HOME__/Applications/ScanHubHelper.app/Contents/MacOS/ScanHubHelper</string>
+    <string>--sync-daemon</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.local/share/scanhub/icloud-daemon.err</string>
+</dict>
+</plist>

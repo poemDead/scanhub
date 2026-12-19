@@ -218,6 +218,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const ago = ts => { if(!ts) return '—'; const s=(Date.now()/1000-ts); if(s<60) return '刚刚'; if(s<3600) return Math.floor(s/60)+' 分钟前'; if(s<86400) return Math.floor(s/3600)+' 小时前'; return new Date(ts*1000).toLocaleDateString('zh-CN')+' '+new Date(ts*1000).toTimeString().slice(0,5); };
 const hm = ts => new Date(ts*1000).toTimeString().slice(0,8);
 const STATE_TXT = {pending:'等待生成', building:'生成 PDF / OCR 中…', ready:'已归档', error:'出错'};
+const IS_MAC = /Mac|Macintosh/i.test(navigator.platform || navigator.userAgent) && !/iPhone|iPad|iPod/i.test(navigator.userAgent);
 
 // ---------- 列表
 async function loadDocs(){
@@ -371,7 +372,7 @@ function renderStatus(d){
   const s = $('#dStatus'); if (!s) return;
   const busy = d.state==='building'||d.state==='pending';
   s.innerHTML = `<div class="status"><span class="dot ${busy?'warn pulse':d.state==='error'?'bad':'ok'}"></span>${STATE_TXT[d.state]||d.state}
-    ${d.pdf && !d.trashed_at ? `· <a href="/files/archive/${encodeURI(d.pdf)}" target="_blank">打开 PDF</a> · <span title="归档路径">${esc(d.pdf)}</span>` : ''}
+    ${d.pdf && !d.trashed_at ? `· <a href="/files/archive/${encodeURI(d.pdf)}" target="_blank">打开 PDF</a>${IS_MAC ? ` · <a href="scanhub://reveal?path=${encodeURIComponent(d.pdf)}" title="在 Mac 访达中选中此文件">访达显示</a> · <a href="scanhub://open?path=${encodeURIComponent(d.pdf)}" title="用 Mac 本地默认应用打开此 PDF">本地打开</a>` : ''} · <span title="归档路径">${esc(d.pdf)}</span>` : ''}
     ${!d.trashed_at && d.state!=='building' ? ` · <a href="#" id="dRebuild">重新生成</a>`:''}</div>
     ${d.error?`<div class="err">${esc(d.error)}</div>`:''}`;
   const rb = $('#dRebuild'); if (rb) rb.onclick = e => { e.preventDefault(); api(`/api/docs/${d.id}/rebuild`, {}); };
