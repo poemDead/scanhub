@@ -5,7 +5,7 @@ description = "家用打印机的扫描归档"
 requires-python = "==3.12.*"
 # 直接依赖固定版本；间接依赖由 uv.lock 锁死。升级时一起改、重新测一遍 OCR
 dependencies = [
-    "ocrmypdf==17.15.1",
+    "ocrmypdf==17.16.0",
     "ocrmypdf-rapidocr==1.0.1",
     "rapidocr==3.10.1",
     "onnxruntime==1.32.0",
